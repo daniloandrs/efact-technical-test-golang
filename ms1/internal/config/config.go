@@ -50,7 +50,6 @@ func Load() Config {
 		PublicKeyPath: getenv("PUBLIC_KEY_PATH", "./keys/public_key.pem"),
 	}
 
-	// Log de verificación (clave para detectar IP vieja)
 	log.Printf("config loaded: PORT=%s MONGO_URI=%s MONGO_DB=%s RABBIT_URL=%s RABBIT_QUEUE=%s",
 		cfg.Port, cfg.MongoURI, cfg.MongoDB, maskAmqpURL(cfg.RabbitURL), cfg.RabbitQueue)
 

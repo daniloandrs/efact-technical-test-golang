@@ -3,7 +3,6 @@ package http
 import (
 	"crypto/rsa"
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"efact/ms1/internal/crypto"
@@ -46,8 +45,6 @@ func (h *Handler) VerifyDocument(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "cannot serialize document")
 		return
 	}
-	fmt.Println("*************** start VerifyDocument *************************")
-	fmt.Println(string(docBytes))
 
 	if err := crypto.VerifySignature(h.publicKey, docBytes, req.Signature); err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{

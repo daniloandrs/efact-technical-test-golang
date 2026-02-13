@@ -50,11 +50,9 @@ func NewRabbitPublisher(url, queueName string) (Publisher, error) {
 		dlxExchange: queueName + ".dlx",
 		dlqName:     queueName + ".dlq",
 	}
-	// Conecta con retry (arranque lento de Rabbit)
 	if err := p.connectWithRetry(15, 2*time.Second); err != nil {
 		return nil, err
 	}
-	// Auto-reconnect en background
 	go p.watchAndReconnect()
 	return p, nil
 }
@@ -65,7 +63,6 @@ func (p *rabbitPublisher) PublishDocumentCreated(ctx context.Context, uuid strin
 		return err
 	}
 
-	// Reintentos de publish (si canal/conn cae, si nack, etc.)
 	const attempts = 5
 	for i := 1; i <= attempts; i++ {
 		if err := p.ensureConnected(); err != nil {
@@ -82,7 +79,6 @@ func (p *rabbitPublisher) PublishDocumentCreated(ctx context.Context, uuid strin
 			return nil
 		}
 
-		// Errores recuperables -> retry
 		log.Printf("rabbit publish failed (attempt %d/%d): %v", i, attempts, err)
 		p.sleepBackoff(i, 700*time.Millisecond)
 	}
@@ -101,11 +97,10 @@ func (p *rabbitPublisher) publishWithConfirm(ctx context.Context, body []byte) e
 		return errors.New("rabbit channel not ready")
 	}
 
-	// Publica al default exchange "" usando routing key = queue
 	err := ch.PublishWithContext(ctx,
-		"",    // default exchange
-		queue, // routing key (cola)
-		true,  // mandatory -> si no enruta, recibimos Return
+		"",
+		queue,
+		true,
 		false,
 		amqp091.Publishing{
 			ContentType:  "application/json",
@@ -118,7 +113,6 @@ func (p *rabbitPublisher) publishWithConfirm(ctx context.Context, body []byte) e
 		return err
 	}
 
-	// Espera confirmación del broker
 	select {
 	case c, ok := <-confirms:
 		if !ok {
@@ -167,7 +161,7 @@ func (p *rabbitPublisher) watchAndReconnect() {
 			if err != nil {
 				log.Printf("rabbit connection closed: %v", err)
 			}
-			_ = p.connectWithRetry(0, 2*time.Second) // 0 = infinito hasta que vuelva
+			_ = p.connectWithRetry(0, 2*time.Second)
 		case err := <-chClose:
 			if err != nil {
 				log.Printf("rabbit channel closed: %v", err)
@@ -215,7 +209,6 @@ func (p *rabbitPublisher) connectOnce() error {
 		return errors.New("publisher is closed")
 	}
 
-	// Cierra recursos previos si existían
 	if p.ch != nil {
 		_ = p.ch.Close()
 		p.ch = nil
@@ -235,7 +228,6 @@ func (p *rabbitPublisher) connectOnce() error {
 		return err
 	}
 
-	// Publisher confirms
 	if err := ch.Confirm(false); err != nil {
 		_ = ch.Close()
 		_ = conn.Close()
@@ -243,10 +235,8 @@ func (p *rabbitPublisher) connectOnce() error {
 	}
 	confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 100))
 
-	// (Opcional) Capturar returns cuando mandatory=true y no se enrutó
 	_ = ch.NotifyReturn(make(chan amqp091.Return, 10))
 
-	// Declara DLX + DLQ (para mensajes que fallen en consumer futuro)
 	if err := ch.ExchangeDeclare(
 		p.dlxExchange,
 		"direct",
@@ -261,7 +251,6 @@ func (p *rabbitPublisher) connectOnce() error {
 		return err
 	}
 
-	// DLQ durable
 	if _, err := ch.QueueDeclare(
 		p.dlqName,
 		true,
@@ -286,7 +275,6 @@ func (p *rabbitPublisher) connectOnce() error {
 		return err
 	}
 
-	// Cola principal con dead-letter hacia DLX
 	args := amqp091.Table{
 		"x-dead-letter-exchange":    p.dlxExchange,
 		"x-dead-letter-routing-key": p.queue,
@@ -315,7 +303,6 @@ func (p *rabbitPublisher) connectOnce() error {
 }
 
 func (p *rabbitPublisher) sleepBackoff(attempt int, base time.Duration) {
-	// backoff exponencial con jitter (evita thundering herd)
 	exp := math.Min(6, float64(attempt)) // tope
 	delay := time.Duration(float64(base) * math.Pow(2, exp-1))
 	jitter := time.Duration(rand.Intn(250)) * time.Millisecond
