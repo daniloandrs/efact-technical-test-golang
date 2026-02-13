@@ -1,0 +1,49 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: efact-mongo
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: efact-rabbit
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ms1:
+    build: ./ms1
+    container_name: efact-ms1
+    restart: always
+    ports:
+      - "${PORT}:5000"
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+      - rabbitmq
+    volumes:
+    - ./keys:/keys:ro
+  ms2:
+    build: ./ms2
+    container_name: efact-ms2
+    restart: always
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+      - rabbitmq
+    volumes:
+      - ./keys:/keys:ro
+volumes:
+  mongo_data:
